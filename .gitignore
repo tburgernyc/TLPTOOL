@@ -33,3 +33,6 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Claude Code personal settings
+.claude/settings.local.json

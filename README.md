@@ -1,46 +1,77 @@
-# Tarot Light Path Video Tool
+# TLPTOOL: Tarot Light Path script generator and teleprompter
 
-Making a tarot video alone means managing the cards, the script, and the teleprompter at the same time. TLPTOOL brings those steps into one React app. In the manual workflow, read the generated introduction, speak the 13 cards into the microphone, and let the app draft the rest of the reading from the spread. The teleprompter advances on a timer, so you can keep your attention on the camera and the script.
+A production tool for the **Tarot Light Path** YouTube channel hosted by **TJ**.
 
-The app can generate spoken audio as well as text. It is designed to help a solo operator prepare and deliver a reading from a regular laptop, but browser speech recognition, microphone access, an internet connection, and a Gemini API key are required for the corresponding features. The current teleprompter does not track spoken words to control its scroll.
+1. **Setup:** pick a sign, a timeframe, a topic, and who the reading is for (a name or `Collective`).
+2. **Create Script Intro:** the server computes the real sky for that window (sign changes, retrogrades and
+   stations, New and Full Moons, eclipses, exact aspects) with [astronomy-engine](https://github.com/cosinekitty/astronomy),
+   then Claude writes TJ's intro from those facts only. Any event the model cites that the ephemeris did not produce
+   is flagged in red before you record.
+3. **Start Teleprompter:** the script highlights and scrolls as you speak. After the intro, the app listens for the
+   13 cards you pull (name plus upright or reversed). Every detection can be undone or edited.
+4. **Card 13:** the full 10+ minute reading (about 1,700 to 2,100 words) streams straight into the teleprompter.
 
-## How it works
+## Run it
 
-- **React and Vite frontend:** collect reading details, show card spreads, and present scripts.
-- **Manual card capture:** browser speech recognition parses spoken card names into a 13-card spread. Cards can be reviewed and edited before the reading is generated.
-- **Script generation:** the server-side Gemini integration generates the introduction and reading text. The astrology request asks Gemini for moon phase, transits, retrogrades, and a summary; the repository does not include a dedicated ephemeris integration to independently verify those values.
-- **Teleprompter and audio:** the teleprompter scrolls through the script on a timer. Text-to-speech is an optional Gemini feature.
-- **Local development API:** `npm run dev` starts the Express/Vite development server, which exposes the API routes locally. Production API functions are in `api/`.
+Requires Node.js 20+ and an Anthropic API key. Voice features need Chrome or Edge.
 
-## Performance & Engineering Notes
+```bash
+npm ci
+cp .env.example .env        # then set ANTHROPIC_API_KEY=... in .env
+npm run dev                 # http://localhost:3000
+```
 
-- The flattened tarot card database is created on first request and cached for later lookups in `tarotCardDatabase.ts` (main commit `3b1f4fd`). App state uses a lazy initializer in `App.tsx` (main commit `9afbc12`). These changes do not establish a measured 50% startup-time reduction.
-- `cardMatcher.ts` builds cached exact and phonetic lookup maps for card matching (main commit `95ddb99`). `ManualCardEntry.tsx` debounces matching and validation; the parsing debounce is in main commit `cb72402`.
-- `cardMatcher.ts` consolidates phonetic normalization patterns (main commit `d4f089a`), while `api/gemini.ts` combines script-cleanup replacements (main commit `2e8a705`).
-- `useSpeechRecognition.ts` limits volume-meter updates to about every 50 ms. `AudioPlayer.tsx` uses browser audio decoding; its optimization is in main commit `c7d8382`.
+Optional environment variables (server-side only):
 
-## Run locally
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | (required) | Claude API key. Never exposed to the browser. |
+| `TLP_MODEL` | `claude-opus-5-5` | Model id for intro and reading. |
+| `TLP_EFFORT` | `high` | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `PORT` | `3000` | Dev server port. |
 
-**Prerequisite:** Node.js 20 or newer.
+Health check: `curl http://localhost:3000/api/health` reports whether the key is configured.
 
-1. Install the locked dependencies:
+## Test it
 
-   ```bash
-   npm ci
-   ```
+```bash
+npm run typecheck
+npm run lint
+npm test            # 83 tests: card parser, speech state machine, spread trigger, word tracker,
+                    # ephemeris, payload builders, API handlers, bundle check, typed end-to-end run
+npm run build       # typecheck + Vite build + scripts/check-bundle.mjs (fails if the key or SDK reach dist/)
+npm run check       # typecheck + lint + test
+```
 
-2. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` in `.env`. Keep real keys local and do not commit `.env`.
+**Manual end-to-end without a microphone:** start the teleprompter, click **Start pulling cards now**, and type
+lines into the "Type what you said" box, e.g. `first card the Empress`, `eight of swords reversed`, `the moon`.
+Thirteen cards trigger the reading exactly once. The same path is covered by `tests/teleprompter.e2e.test.tsx`.
 
-3. Start the development server:
+## Talking to the card listener
 
-   ```bash
-   npm run dev
-   ```
+- Minor Arcana: say "**rank of suit**": "three of cups", "knight of wands reversed". Common mishearings
+  ("two of wants", "night of cups", "ate of coins") are handled inside that phrasing only.
+- Major Arcana: distinctive names work anywhere ("the Hierophant"). Everyday words (Sun, Moon, Star, World, Death,
+  Strength, Justice, Tower, Devil, Lovers, Fool, Judgement) need a cue: "next card the Moon", "we got Death
+  reversed", "then the Sun", or just say the card on its own.
+- Say "reversed" right after a card (or on its own within 12 seconds) to flip it.
+- Cards are only listened for after the intro, so "the Moon enters Cancer" in your intro never logs a card.
 
-4. Open `http://localhost:3000`. The local API health endpoint is `http://localhost:3000/api/health`.
+## Known failure mode
 
-To create a production frontend build, run `npm run build`.
+**Speech recognition is Chromium-centric and can mishear.** Firefox has no Web Speech API, Safari is unreliable,
+and noisy rooms cause misses or wrong cards. The fallbacks are built in: undo last card, edit any slot's card or
+orientation, add cards manually, and type speech. If voice is misbehaving mid-recording, switch to manual entry;
+the reading still triggers once at card 13.
 
-## Deploy to Vercel
+## Deploy (Vercel)
 
-Set `GEMINI_API_KEY` in the Vercel project environment settings. Use `npm run build` as the build command and `dist` as the output directory. The functions in `api/` provide the production API endpoints.
+Set `ANTHROPIC_API_KEY` (and optionally `TLP_MODEL`, `TLP_EFFORT`) in the Vercel project environment. `vercel.json`
+builds with `npm run build`, serves `dist/`, and gives `api/reading.ts` up to 300 s and `api/intro.ts` 120 s.
+Check your plan's function duration limit; a reading that runs past it ends early and the UI offers **Regenerate**.
+
+## Project rules
+
+See `CLAUDE.md` (architecture, API and speech-safety rules) and `.claude/skills/tlp-script-synthesis/SKILL.md`
+(script, spread and card-data rules). `.claude/settings.json` runs typecheck/lint/related tests after every edit by
+Claude Code and blocks `rm -rf`, force pushes and `git reset --hard`.
