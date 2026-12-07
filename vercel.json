@@ -1,7 +1,8 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "functions": {
-    "api/gemini.ts": {
-      "maxDuration": 60
-    }
+    "api/intro.ts": { "maxDuration": 120 },
+    "api/reading.ts": { "maxDuration": 300 }
   }
 }

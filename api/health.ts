@@ -1,14 +1,7 @@
+import { nodeRoute } from '../server/nodeAdapter.js';
 
-export default function handler(req: any, res: any) {
-  // CORS for health check too, why not
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
-  }
-
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-}
+export default nodeRoute('GET', () => ({
+  kind: 'json',
+  status: 200,
+  body: { status: 'ok', anthropicKeyConfigured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()), time: new Date().toISOString() }
+}));
